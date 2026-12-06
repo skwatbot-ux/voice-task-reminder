@@ -1,0 +1,11 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", "test", ".env.local"]
+    }
+  ],
+  "firestore": { "rules": "firestore.rules" }
+}

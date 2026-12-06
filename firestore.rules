@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function myRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    function approved() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && myRole() in ['admin', 'member'];
+    }
+
+    // Profiles are created and roles changed only by the server code.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || approved());
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'fcmToken']);
+    }
+
+    match /calls/{callId} {
+      allow read: if signedIn()
+        && (resource.data.from == request.auth.uid || request.auth.uid in resource.data.to);
+    }
+  }
+}

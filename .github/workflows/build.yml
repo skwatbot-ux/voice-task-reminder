@@ -58,3 +58,37 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build ios --release --no-codesign
+
+  server:
+    name: Test and deploy server code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci && npm test
+        working-directory: functions
+      # Deploys only from main or the calling branch, and only once the
+      # Firebase and LiveKit secrets have been added to the repository.
+      - name: Deploy to Firebase
+        if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'calling')
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$LIVEKIT_API_SECRET" ]; then
+            echo "::notice::Firebase/LiveKit secrets not set yet; skipping deploy."
+            exit 0
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          PROJECT=$(jq -r .project_id "$RUNNER_TEMP/sa.json")
+          printf 'LIVEKIT_URL=%s\nLIVEKIT_API_KEY=%s\nLIVEKIT_API_SECRET=%s\n' \
+            "$LIVEKIT_URL" "$LIVEKIT_API_KEY" "$LIVEKIT_API_SECRET" > functions/.env
+          npx --yes firebase-tools@latest deploy \
+            --only functions,firestore:rules \
+            --project "$PROJECT" --non-interactive --force
+          rm -f functions/.env "$RUNNER_TEMP/sa.json"
