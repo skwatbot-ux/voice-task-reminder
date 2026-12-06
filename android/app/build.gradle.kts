@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.thortech.voice_task_reminder"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

@@ -1,56 +1,64 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../app_state.dart';
+import '../main.dart' show homeTab;
 import 'done_tab.dart';
 import 'notes_tab.dart';
 import 'settings_screen.dart';
+import 'suggestions_tab.dart';
 import 'tasks_tab.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 0;
-
-  @override
   Widget build(BuildContext context) {
-    const titles = ['Tasks', 'Notes', 'Done'];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(titles[_tab]),
-        actions: [
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
-          ),
-        ],
-      ),
-      body: IndexedStack(
-        index: _tab,
-        children: const [TasksTab(), NotesTab(), DoneTab()],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
-              icon: Icon(Icons.alarm_outlined),
-              selectedIcon: Icon(Icons.alarm),
-              label: 'Tasks'),
-          NavigationDestination(
-              icon: Icon(Icons.sticky_note_2_outlined),
-              selectedIcon: Icon(Icons.sticky_note_2),
-              label: 'Notes'),
-          NavigationDestination(
-              icon: Icon(Icons.task_alt_outlined),
-              selectedIcon: Icon(Icons.task_alt),
-              label: 'Done'),
-        ],
+    const titles = ['Tasks', 'Notes', 'Suggestions', 'Done'];
+    final count = context.watch<AppState>().suggestions.length;
+    return ValueListenableBuilder<int>(
+      valueListenable: homeTab,
+      builder: (context, tab, _) => Scaffold(
+        appBar: AppBar(
+          title: Text(titles[tab]),
+          actions: [
+            IconButton(
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => Navigator.push(context,
+                  MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+            ),
+          ],
+        ),
+        body: IndexedStack(
+          index: tab,
+          children: const [TasksTab(), NotesTab(), SuggestionsTab(), DoneTab()],
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: tab,
+          onDestinationSelected: (i) => homeTab.value = i,
+          destinations: [
+            const NavigationDestination(
+                icon: Icon(Icons.alarm_outlined),
+                selectedIcon: Icon(Icons.alarm),
+                label: 'Tasks'),
+            const NavigationDestination(
+                icon: Icon(Icons.sticky_note_2_outlined),
+                selectedIcon: Icon(Icons.sticky_note_2),
+                label: 'Notes'),
+            NavigationDestination(
+                icon: Badge(
+                    isLabelVisible: count > 0,
+                    label: Text('$count'),
+                    child: const Icon(Icons.mark_email_unread_outlined)),
+                selectedIcon: const Icon(Icons.mark_email_unread),
+                label: 'Suggestions'),
+            const NavigationDestination(
+                icon: Icon(Icons.task_alt_outlined),
+                selectedIcon: Icon(Icons.task_alt),
+                label: 'Done'),
+          ],
+        ),
       ),
     );
   }

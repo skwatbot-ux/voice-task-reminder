@@ -7,15 +7,19 @@ import '../voice_parser.dart';
 import 'format.dart';
 import 'task_edit_screen.dart';
 
-Future<void> showVoiceAddSheet(BuildContext context) => showModalBottomSheet<void>(
+/// Shows the "say a task" sheet. With [initialText] (shared from another
+/// app) it skips listening and parses that text instead.
+Future<void> showVoiceAddSheet(BuildContext context, {String? initialText}) =>
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => const _VoiceAddSheet(),
+      builder: (_) => _VoiceAddSheet(initialText: initialText),
     );
 
 class _VoiceAddSheet extends StatefulWidget {
-  const _VoiceAddSheet();
+  final String? initialText;
+  const _VoiceAddSheet({this.initialText});
 
   @override
   State<_VoiceAddSheet> createState() => _VoiceAddSheetState();
@@ -30,7 +34,14 @@ class _VoiceAddSheetState extends State<_VoiceAddSheet> {
   void initState() {
     super.initState();
     _voice; // capture before dispose
-    WidgetsBinding.instance.addPostFrameCallback((_) => _listen());
+    final text = widget.initialText;
+    if (text != null) {
+      _heard = text;
+      _parsed = parseTask(text,
+          defaultHour: context.read<AppState>().settings.defaultHour);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _listen());
+    }
   }
 
   Future<void> _listen() async {

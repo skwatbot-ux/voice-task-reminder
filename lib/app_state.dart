@@ -7,8 +7,10 @@ import 'models.dart';
 import 'schedule.dart';
 import 'services/alarms.dart';
 import 'services/db.dart';
+import 'services/native.dart';
 import 'services/settings.dart';
 import 'services/voice.dart';
+import 'voice_parser.dart';
 
 class AppState extends ChangeNotifier {
   final AppDatabase db;
@@ -18,6 +20,7 @@ class AppState extends ChangeNotifier {
   List<Task> tasks = [];
   List<Note> notes = [];
   List<Completion> completions = [];
+  List<Suggestion> suggestions = [];
   StreamSubscription<AlarmEvent>? _events;
 
   AppState(this.db, this.settings);
@@ -40,6 +43,7 @@ class AppState extends ChangeNotifier {
     tasks = await db.tasks();
     notes = await db.notes();
     completions = await db.completions();
+    suggestions = await db.suggestions();
     _sortTasks();
     notifyListeners();
   }
@@ -170,6 +174,77 @@ class AppState extends ChangeNotifier {
     await db.clearCompletions();
     completions = [];
     notifyListeners();
+  }
+
+  /// Moves messages caught by the Android notification reader into the
+  /// suggestions list. Returns how many were added.
+  Future<int> importMessages() async {
+    final pending = await NativeBridge.takePendingMessages();
+    var added = 0;
+    for (final m in pending) {
+      final text = (m['text'] as String? ?? '').trim();
+      if (text.isEmpty) continue;
+      suggestions.insert(
+        0,
+        await db.addSuggestion(Suggestion(
+          source: m['source'] as String? ?? '',
+          sender: m['sender'] as String? ?? '',
+          text: text,
+          receivedAt: DateTime.fromMillisecondsSinceEpoch(
+              (m['time'] as int?) ?? DateTime.now().millisecondsSinceEpoch),
+        )),
+      );
+      added++;
+    }
+    if (added > 0) notifyListeners();
+    return added;
+  }
+
+  /// Adds a suggestion as a task, or dismisses it when [task] is null.
+  Future<void> resolveSuggestion(Suggestion s, {Task? task}) async {
+    if (task != null) await saveTask(task);
+    if (s.id != null) await db.deleteSuggestion(s.id!);
+    suggestions.removeWhere((x) => x.id == s.id);
+    notifyListeners();
+  }
+
+  /// Handles a ringing alarm when the person is on a call or navigating.
+  /// Returns true when it was handled here and no alarm screen is needed.
+  Future<bool> handleQuietModes(int alarmId) async {
+    final t = taskById(alarmId);
+    if (t == null || t.done) return false;
+    if (settings.quietOnCalls && await NativeBridge.isInCall()) {
+      // Try again shortly; it rings once the call is over.
+      await snoozeTask(t, 2);
+      return true;
+    }
+    if (!await NativeBridge.isNavigating()) return false;
+    if (settings.whileDriving == 'wait') {
+      await snoozeTask(t, 3);
+      return true;
+    }
+    // Speak softly instead of the alarm, then listen for a short reply.
+    await Alarms.silence(alarmId);
+    final bn = settings.speechLocale.startsWith('bn');
+    await voice.speak(
+        bn ? 'রিমাইন্ডার: ${t.title}।' : 'Reminder: ${t.title}. Say done, or later.',
+        localeId: settings.speechLocale);
+    final reply = await voice.listen(
+        localeId: settings.speechLocale,
+        listenFor: const Duration(seconds: 6),
+        pauseFor: const Duration(seconds: 2));
+    switch (parseRingCommand(reply)) {
+      case DoneCommand():
+        await completeTask(t);
+        await voice.speak(bn ? 'সম্পন্ন।' : 'Marked as done.',
+            localeId: settings.speechLocale);
+      case SnoozeCommand(:final minutes):
+        await snoozeTask(t, minutes);
+        await voice.speak(bn ? 'ঠিক আছে।' : 'Okay.', localeId: settings.speechLocale);
+      case UnknownCommand():
+        await snoozeTask(t, t.intervalMinutes ?? settings.intervalMinutes);
+    }
+    return true;
   }
 
   Future<void> saveSettings() async {

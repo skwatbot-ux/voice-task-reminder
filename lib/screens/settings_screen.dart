@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
 import '../app_state.dart';
+import '../services/native.dart';
 import '../services/settings.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -98,7 +99,33 @@ class SettingsScreen extends StatelessWidget {
               onChanged: (v) => update(() => s.speechLocale = v!),
             ),
           ),
+          if (Platform.isAndroid) ...[
+            const _Header('Driving and calls'),
+            ListTile(
+              leading: const Icon(Icons.directions_car_outlined),
+              title: const Text('While Google Maps is navigating'),
+              subtitle: Text(s.whileDriving == 'speak'
+                  ? 'Read the task softly through the car audio, no loud alarm'
+                  : 'Stay silent until navigation ends'),
+              trailing: DropdownButton<String>(
+                value: s.whileDriving,
+                items: const [
+                  DropdownMenuItem(value: 'speak', child: Text('Speak softly')),
+                  DropdownMenuItem(value: 'wait', child: Text('Stay silent')),
+                ],
+                onChanged: (v) => update(() => s.whileDriving = v!),
+              ),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.phone_in_talk_outlined),
+              title: const Text('Wait while I\'m on a call'),
+              subtitle: const Text('Rings after the call ends'),
+              value: s.quietOnCalls,
+              onChanged: (v) => update(() => s.quietOnCalls = v),
+            ),
+          ],
           const _Header('Phone permissions'),
+          if (Platform.isAndroid) const _NotificationAccessTile(),
           const _PermissionTile(
             icon: Icons.notifications_outlined,
             title: 'Notifications',
@@ -216,4 +243,54 @@ class _PermissionTileState extends State<_PermissionTile> {
             ),
     );
   }
+}
+
+/// Notification access lets the app read WhatsApp/email notifications for
+/// suggestions and see when navigation is running.
+class _NotificationAccessTile extends StatefulWidget {
+  const _NotificationAccessTile();
+
+  @override
+  State<_NotificationAccessTile> createState() => _NotificationAccessTileState();
+}
+
+class _NotificationAccessTileState extends State<_NotificationAccessTile>
+    with WidgetsBindingObserver {
+  bool _granted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final g = await NativeBridge.hasNotificationAccess();
+    if (mounted) setState(() => _granted = g);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: const Icon(Icons.mark_email_unread_outlined),
+        title: const Text('Notification access'),
+        subtitle: const Text('For WhatsApp/email suggestions and driving mode'),
+        trailing: _granted
+            ? const Icon(Icons.check_circle, color: Colors.green)
+            : FilledButton.tonal(
+                onPressed: NativeBridge.openNotificationAccess,
+                child: const Text('Allow'),
+              ),
+      );
 }
