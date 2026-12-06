@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'app_state.dart';
+import 'calling/call_screen.dart';
+import 'calling/calling_service.dart';
 import 'screens/home_screen.dart';
 import 'screens/ring_screen.dart';
 import 'screens/voice_add_sheet.dart';
@@ -13,14 +15,24 @@ import 'services/native.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
-/// Selected tab on the home screen (0 tasks, 1 notes, 2 suggestions, 3 done).
+/// Selected tab on the home screen
+/// (0 tasks, 1 notes, 2 calls, 3 suggestions, 4 done).
 final homeTab = ValueNotifier<int>(0);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Alarms.init();
   final state = await AppState.load();
-  runApp(ChangeNotifierProvider.value(value: state, child: const ReminderApp()));
+  final calls = CallingService();
+  // Calling must never stop reminders from working, so failures are ignored.
+  calls.init().catchError((Object _) {});
+  runApp(MultiProvider(
+    providers: [
+      ChangeNotifierProvider.value(value: state),
+      ChangeNotifierProvider.value(value: calls),
+    ],
+    child: const ReminderApp(),
+  ));
 }
 
 class ReminderApp extends StatefulWidget {
@@ -32,12 +44,23 @@ class ReminderApp extends StatefulWidget {
 
 class _ReminderAppState extends State<ReminderApp> with WidgetsBindingObserver {
   StreamSubscription<AlarmSet>? _ringSub;
+  StreamSubscription<String>? _answerSub;
   final Set<int> _showing = {};
 
   @override
   void initState() {
     super.initState();
     _ringSub = Alarms.ringing.listen(_onRinging);
+    final calls = context.read<CallingService>();
+    _answerSub = calls.answeredCalls.stream.listen((callId) async {
+      while (navigatorKey.currentState == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      await navigatorKey.currentState!.push(MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => CallScreen(title: 'Call', join: () => calls.joinCall(callId)),
+      ));
+    });
     WidgetsBinding.instance.addObserver(this);
     NativeBridge.onLaunchAction(_onLaunch);
     WidgetsBinding.instance.addPostFrameCallback((_) => _onLaunch());
@@ -67,7 +90,7 @@ class _ReminderAppState extends State<ReminderApp> with WidgetsBindingObserver {
     final a = await NativeBridge.takeLaunchAction();
     if (a.openSuggestions) {
       navigatorKey.currentState?.popUntil((r) => r.isFirst);
-      homeTab.value = 2;
+      homeTab.value = 3;
     }
     final shared = a.sharedText;
     final ctx = navigatorKey.currentContext;
@@ -80,6 +103,7 @@ class _ReminderAppState extends State<ReminderApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ringSub?.cancel();
+    _answerSub?.cancel();
     super.dispose();
   }
 
