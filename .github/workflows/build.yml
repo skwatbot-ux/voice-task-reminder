@@ -10,6 +10,8 @@ jobs:
   android:
     name: Test and build Android APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -30,6 +32,20 @@ jobs:
         with:
           name: task-reminder-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+      # Publish each pushed build as a pre-release, so the APK can be
+      # downloaded straight from the phone at /releases.
+      - name: Publish APK as a release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk TaskReminder.apk
+          BRANCH="${GITHUB_REF_NAME//\//-}"
+          TAG="build-${GITHUB_RUN_NUMBER}-${BRANCH}"
+          gh release create "$TAG" TaskReminder.apk \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Task Reminder build ${GITHUB_RUN_NUMBER} (${GITHUB_REF_NAME})" \
+            --notes "Android APK built from ${GITHUB_SHA::7} on ${GITHUB_REF_NAME}. Open this page on your phone and tap TaskReminder.apk to install."
 
   ios:
     name: Build iOS (unsigned, compile check)
