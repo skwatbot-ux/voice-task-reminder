@@ -12,8 +12,12 @@ class AppDatabase {
     final dir = await getDatabasesPath();
     final db = await openDatabase(
       p.join(dir, 'voice_task_reminder.db'),
-      version: 1,
+      version: 2,
+      onUpgrade: (db, from, to) async {
+        if (from < 2) await _createSuggestions(db);
+      },
       onCreate: (db, _) async {
+        await _createSuggestions(db);
         await db.execute('''
           CREATE TABLE tasks(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -49,6 +53,26 @@ class AppDatabase {
     );
     return AppDatabase._(db);
   }
+
+  static Future<void> _createSuggestions(Database db) => db.execute('''
+        CREATE TABLE suggestions(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          source TEXT NOT NULL,
+          sender TEXT NOT NULL DEFAULT '',
+          text TEXT NOT NULL,
+          received_at INTEGER NOT NULL
+        )''');
+
+  Future<List<Suggestion>> suggestions() async =>
+      (await _db.query('suggestions', orderBy: 'received_at DESC'))
+          .map(Suggestion.fromMap)
+          .toList();
+
+  Future<Suggestion> addSuggestion(Suggestion s) async =>
+      Suggestion.fromMap({...s.toMap(), 'id': await _db.insert('suggestions', s.toMap())});
+
+  Future<void> deleteSuggestion(int id) =>
+      _db.delete('suggestions', where: 'id = ?', whereArgs: [id]);
 
   Future<List<Task>> tasks() async =>
       (await _db.query('tasks')).map(Task.fromMap).toList();

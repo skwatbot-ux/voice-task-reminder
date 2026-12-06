@@ -254,3 +254,36 @@ class Completion {
 
 DateTime? _date(Object? v) =>
     v == null ? null : DateTime.fromMillisecondsSinceEpoch(v as int);
+
+/// A reminder the app found in a message or email, waiting for approval.
+class Suggestion {
+  final int? id;
+  final String source;
+  final String sender;
+  final String text;
+  final DateTime receivedAt;
+
+  Suggestion({
+    this.id,
+    required this.source,
+    required this.sender,
+    required this.text,
+    required this.receivedAt,
+  });
+
+  Map<String, Object?> toMap() => {
+        if (id != null) 'id': id,
+        'source': source,
+        'sender': sender,
+        'text': text,
+        'received_at': receivedAt.millisecondsSinceEpoch,
+      };
+
+  factory Suggestion.fromMap(Map<String, Object?> m) => Suggestion(
+        id: m['id'] as int?,
+        source: m['source'] as String? ?? '',
+        sender: m['sender'] as String? ?? '',
+        text: m['text'] as String? ?? '',
+        receivedAt: _date(m['received_at']) ?? DateTime.now(),
+      );
+}

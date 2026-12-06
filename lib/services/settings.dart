@@ -23,6 +23,13 @@ class AppSettings {
   /// Hour used when a task has a date but no time.
   int defaultHour;
 
+  /// While navigating: 'speak' reads the task aloud softly instead of the
+  /// alarm; 'wait' stays silent until navigation ends.
+  String whileDriving;
+
+  /// Hold alarms during a phone or internet call and ring after it ends.
+  bool quietOnCalls;
+
   AppSettings({
     this.intervalMinutes = 30,
     this.snoozeMinutes = 30,
@@ -31,6 +38,8 @@ class AppSettings {
     this.useEarphones = true,
     this.speechLocale = 'en-US',
     this.defaultHour = 9,
+    this.whileDriving = 'speak',
+    this.quietOnCalls = true,
   });
 
   static const intervalChoices = [5, 10, 15, 20, 30, 45, 60, 90, 120];
@@ -45,6 +54,8 @@ class AppSettings {
       useEarphones: p.getBool('useEarphones') ?? true,
       speechLocale: p.getString('speechLocale') ?? 'en-US',
       defaultHour: p.getInt('defaultHour') ?? 9,
+      whileDriving: p.getString('whileDriving') ?? 'speak',
+      quietOnCalls: p.getBool('quietOnCalls') ?? true,
     );
   }
 
@@ -57,6 +68,8 @@ class AppSettings {
     await p.setBool('useEarphones', useEarphones);
     await p.setString('speechLocale', speechLocale);
     await p.setInt('defaultHour', defaultHour);
+    await p.setString('whileDriving', whileDriving);
+    await p.setBool('quietOnCalls', quietOnCalls);
   }
 }
 

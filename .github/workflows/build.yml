@@ -23,7 +23,9 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
-      - run: flutter build apk --release
+      - uses: gradle/actions/setup-gradle@v4
+      # Retry once: Maven Central sometimes rate-limits shared CI runners.
+      - run: flutter build apk --release || (sleep 60 && flutter build apk --release)
       - uses: actions/upload-artifact@v4
         with:
           name: task-reminder-apk
